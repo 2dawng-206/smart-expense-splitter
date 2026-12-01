@@ -1,0 +1,203 @@
+// Smart Expense Splitter — 7 bảng.
+// Quy ước: Participant (tham gia tài chính) -> group_members.id | Actor (người thao tác thật) -> users.id
+// ID dùng gen_random_uuid() ở tầng DB để cả Prisma lẫn raw SQL (INSERT ... ON CONFLICT) đều tự sinh id.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // Pooled URL (runtime)
+  directUrl = env("DIRECT_URL")   // Direct URL (migrate)
+}
+
+enum GroupStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum MemberRole {
+  ADMIN
+  MEMBER
+}
+
+enum ClaimStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SplitType {
+  EQUAL
+  EXACT
+  SHARE
+}
+
+enum SettlementMethod {
+  QR
+  CASH
+}
+
+enum SettlementStatus {
+  AWAITING_PROOF
+  PENDING
+  CONFIRMED
+  DISPUTED
+  REJECTED
+  CANCELLED
+}
+
+model User {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email             String   @unique
+  fullName          String   @map("full_name")
+  avatarUrl         String?  @map("avatar_url")
+  bankCode          String?  @map("bank_code")
+  bankAccountNumber String?  @map("bank_account_number")
+  refreshTokenHash  String?  @map("refresh_token_hash")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Actor relations
+  groupsCreated        Group[]         @relation("GroupCreator")
+  memberships          GroupMember[]
+  expensesCreated      Expense[]       @relation("ExpenseCreator")
+  expensesUpdated      Expense[]       @relation("ExpenseUpdater")
+  settlementsCreated   Settlement[]    @relation("SettlementCreator")
+  settlementsConfirmed Settlement[]    @relation("SettlementConfirmer")
+  claimsMade           MemberClaim[]   @relation("ClaimClaimant")
+  claimsReviewed       MemberClaim[]   @relation("ClaimReviewer")
+
+  @@map("users")
+}
+
+model Group {
+  id                String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name              String
+  inviteCode        String      @unique @map("invite_code")
+  inviteExpiresAt   DateTime    @map("invite_expires_at") @db.Timestamptz(6)
+  status            GroupStatus @default(ACTIVE)
+  createdByUserId   String      @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  createdBy   User          @relation("GroupCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  members     GroupMember[]
+  claims      MemberClaim[]
+  expenses    Expense[]
+  settlements Settlement[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId     String     @map("group_id") @db.Uuid
+  userId      String?    @map("user_id") @db.Uuid // NULL = thành viên ảo
+  displayName String     @map("display_name")
+  role        MemberRole @default(MEMBER)
+  isActive    Boolean    @default(true) @map("is_active")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  user  User? @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  // Participant relations
+  expensesPaid        Expense[]      @relation("ExpensePayer")
+  splits              ExpenseSplit[]
+  settlementsPaid     Settlement[]   @relation("SettlementPayer")
+  settlementsReceived Settlement[]   @relation("SettlementReceiver")
+  claimsAsTarget      MemberClaim[]  @relation("ClaimTarget")
+
+  @@index([groupId])
+  @@index([userId])
+  @@map("group_members")
+}
+
+model MemberClaim {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId          String      @map("group_id") @db.Uuid
+  targetMemberId   String      @map("target_member_id") @db.Uuid
+  claimantUserId   String      @map("claimant_user_id") @db.Uuid
+  status           ClaimStatus @default(PENDING)
+  reviewedByUserId String?     @map("reviewed_by_user_id") @db.Uuid
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  group        Group       @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  targetMember GroupMember @relation("ClaimTarget", fields: [targetMemberId], references: [id], onDelete: Restrict)
+  claimant     User        @relation("ClaimClaimant", fields: [claimantUserId], references: [id], onDelete: Restrict)
+  reviewedBy   User?       @relation("ClaimReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([groupId, status])
+  @@index([targetMemberId])
+  @@map("member_claims")
+}
+
+model Expense {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId          String    @map("group_id") @db.Uuid
+  paidByMemberId   String    @map("paid_by_member_id") @db.Uuid
+  createdByUserId  String    @map("created_by_user_id") @db.Uuid
+  updatedByUserId  String    @map("updated_by_user_id") @db.Uuid
+  title            String
+  totalAmount      BigInt    @map("total_amount")
+  splitType        SplitType @map("split_type")
+  receiptImageUrl  String?   @map("receipt_image_url")
+  version          Int       @default(1)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  group     Group          @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  paidBy    GroupMember    @relation("ExpensePayer", fields: [paidByMemberId], references: [id], onDelete: Restrict)
+  createdBy User           @relation("ExpenseCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedBy User           @relation("ExpenseUpdater", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  splits    ExpenseSplit[]
+
+  @@index([groupId, deletedAt])
+  @@index([paidByMemberId])
+  @@map("expenses")
+}
+
+model ExpenseSplit {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expenseId   String @map("expense_id") @db.Uuid
+  memberId    String @map("member_id") @db.Uuid
+  shareWeight Int    @default(1) @map("share_weight")
+  owedAmount  BigInt @map("owed_amount")
+
+  expense Expense     @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  member  GroupMember @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  @@unique([expenseId, memberId])
+  @@index([memberId])
+  @@map("expense_splits")
+}
+
+model Settlement {
+  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  groupId             String           @map("group_id") @db.Uuid
+  payerMemberId       String           @map("payer_member_id") @db.Uuid
+  receiverMemberId    String           @map("receiver_member_id") @db.Uuid
+  amount              BigInt
+  method              SettlementMethod
+  referenceCode       String?          @unique @map("reference_code") // NULL với CASH
+  proofImageUrl       String?          @map("proof_image_url")
+  status              SettlementStatus
+  statusReason        String?          @map("status_reason") // lý do DISPUTED / REJECTED
+  createdByUserId     String           @map("created_by_user_id") @db.Uuid
+  confirmedByUserId   String?          @map("confirmed_by_user_id") @db.Uuid
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  submittedAt         DateTime?        @map("submitted_at") @db.Timestamptz(6)
+  confirmedAt         DateTime?        @map("confirmed_at") @db.Timestamptz(6)
+
+  group          Group       @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  payerMember    GroupMember @relation("SettlementPayer", fields: [payerMemberId], references: [id], onDelete: Restrict)
+  receiverMember GroupMember @relation("SettlementReceiver", fields: [receiverMemberId], references: [id], onDelete: Restrict)
+  createdBy      User        @relation("SettlementCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  confirmedBy    User?       @relation("SettlementConfirmer", fields: [confirmedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([groupId, status])
+  @@index([payerMemberId])
+  @@index([receiverMemberId])
+  @@map("settlements")
+}
