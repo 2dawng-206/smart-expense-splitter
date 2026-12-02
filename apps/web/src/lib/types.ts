@@ -82,3 +82,56 @@ export interface CreateSettlementResult {
   reusedDraft: boolean;
   duplicateWarning: { inFlightCount: number } | null;
 }
+
+export type SplitType = 'EQUAL' | 'SHARE' | 'EXACT';
+
+export interface Member {
+  id: string;
+  displayName: string;
+  role: 'ADMIN' | 'MEMBER';
+  isActive: boolean;
+  isVirtual: boolean;
+  isMe: boolean;
+  avatarUrl: string | null;
+}
+
+export interface GroupDetail {
+  id: string;
+  name: string;
+  status: 'ACTIVE' | 'ARCHIVED';
+  createdAt: string;
+  myMemberId: string;
+  myRole: 'ADMIN' | 'MEMBER';
+  /** Chỉ Admin nhận được mã mời */
+  invite: { code: string; expiresAt: string } | null;
+  members: Member[];
+}
+
+export interface Claim {
+  id: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: string;
+  target: { id: string; displayName: string };
+  claimant: { fullName: string; email: string; avatarUrl: string | null };
+}
+
+export interface Expense {
+  id: string;
+  title: string;
+  totalAmount: number;
+  splitType: SplitType;
+  receiptImageUrl: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  createdByMe: boolean;
+  /** Có thành viên đã bị ẩn => không sửa/xóa được */
+  locked: boolean;
+  paidBy: { id: string; displayName: string; isActive: boolean };
+  splits: { memberId: string; displayName: string; isActive: boolean; shareWeight: number; owedAmount: number }[];
+}
+
+export interface ExpensePage {
+  expenses: Expense[];
+  nextCursor: string | null;
+}

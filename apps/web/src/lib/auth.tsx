@@ -4,13 +4,13 @@ import type { User } from './types';
 
 type AuthState = { status: 'loading' } | { status: 'anon' } | { status: 'authed'; user: User };
 
-interface AuthValue {
+export interface AuthValue {
   state: AuthState;
   setUser: (user: User) => void;
   logout: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthValue | null>(null);
+export const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading' });

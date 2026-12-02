@@ -104,3 +104,17 @@ Cần thêm 3 biến `CLOUDINARY_*` vào `.env` (xem `.env.example`). `npm run t
 | PUT | `/api/users/me/bank` `{bankCode, bankAccountNumber}` | chính mình | để người khác tạo được VietQR trả cho bạn |
 
 `GET /balances` giờ có thêm `canReceiveQr` cho từng thành viên. Chạy frontend: `npm run dev:web` (Vite proxy `/api` → `localhost:4000`), build: `npm run build:web`.
+
+## Bước 6 — Giao diện cốt lõi (`apps/web`)
+
+| Đường dẫn | Nội dung |
+|---|---|
+| `/` | Danh sách nhóm, **tạo nhóm**, **tham gia bằng link/mã mời** |
+| `/join/:code` | Mở từ link mời; chưa đăng nhập thì nhớ link, đăng nhập Google xong quay lại |
+| `/groups/:id/expenses` | **Tab Hóa đơn**: danh sách (phân trang), thêm/sửa/xóa; chia đều · theo tỷ trọng · số tiền cụ thể; xem trước phần chia; upload ảnh hóa đơn (nén ≤ 500 KB) |
+| `/groups/:id/balances` | **Tab Số dư**: `net` vs `effective_net` từng người (thanh phân kỳ) + giải thích trực quan Bitmask DP, so với Greedy, kèm ví dụ `+5,+4,-4,-3,-2` |
+| `/groups/:id/settle` | **Tab Tất toán**: 2 khối "Bạn cần trả" / "Bạn cần nhận", VietQR, tải chứng từ |
+| `/groups/:id/members` | **Tab Thành viên**: link mời, thành viên ảo, ẩn/rời nhóm, **claim hồ sơ ảo** (gửi / Admin duyệt), lưu trữ / mở lại nhóm |
+
+Kiểm thử frontend: `npm run test:web` (86+ test: logic form, đối chiếu chia dư và Greedy với thuật toán của server, render từng tab, và tương tác thật bằng jsdom).
+Khi deploy lên Vercel, `vercel.json` đã có rewrite SPA nên link `/join/<mã>` mở trực tiếp được.
