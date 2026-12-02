@@ -1,16 +1,10 @@
 {
   "name": "smart-expense-splitter",
   "private": true,
-  "workspaces": [
-    "apps/*"
-  ],
+  "workspaces": ["apps/*"],
   "scripts": {
     "dev:api": "npm run dev -w api",
     "test:api": "npm run test -w api",
     "typecheck:api": "npm run typecheck -w api"
-  },
-  "dependencies": {
-    "@neon/config": "^1.14.13",
-    "@neon/env": "^2.1.16"
   }
 }

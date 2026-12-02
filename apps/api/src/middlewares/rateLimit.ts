@@ -19,3 +19,14 @@ export const authLimiter = rateLimit({
   legacyHeaders: false,
   message: message('Quá nhiều yêu cầu đăng nhập, vui lòng thử lại sau'),
 });
+
+/** Upload ảnh: giới hạn theo user (không theo IP) vì nhiều người có thể chung IP trường/ký túc xá. */
+export const uploadLimiter = rateLimit({
+  windowMs: 10 * 60_000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.auth?.userId ?? 'anonymous',
+  validate: { keyGeneratorIpFallback: false },
+  message: message('Bạn tải ảnh quá nhiều, vui lòng thử lại sau'),
+});

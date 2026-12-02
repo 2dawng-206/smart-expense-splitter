@@ -39,3 +39,53 @@ await (await fetch('/api/auth/refresh', { method: 'POST' })).json()   // => { ac
 
 ## Thay đổi schema về sau
 `npx prisma migrate dev --create-only --name <ten>` → chỉnh SQL nếu cần → `npx prisma migrate deploy`.
+
+## API Bước 2 — Nhóm & Claim (mọi route cần `Authorization: Bearer <accessToken>`)
+
+| Method | Đường dẫn | Quyền | Khóa nhóm |
+|---|---|---|---|
+| GET | `/api/groups?status=ACTIVE\|ARCHIVED` | thành viên | — |
+| POST | `/api/groups` `{name}` | đăng nhập | — (nhóm mới) |
+| POST | `/api/groups/join` `{code}` | đăng nhập | `FOR SHARE` |
+| GET | `/api/groups/:groupId` | thành viên | — |
+| PATCH | `/api/groups/:groupId` `{name}` | Admin | `FOR UPDATE` |
+| POST | `/api/groups/:groupId/archive` | Admin | `FOR UPDATE` |
+| POST | `/api/groups/:groupId/reopen` | Admin | `FOR UPDATE` (riêng, không check ACTIVE) |
+| POST | `/api/groups/:groupId/invite/regenerate` | Admin | `FOR UPDATE` |
+| GET | `/api/groups/:groupId/members` | thành viên | — |
+| POST | `/api/groups/:groupId/members/virtual` `{displayName}` | thành viên | `FOR SHARE` |
+| DELETE | `/api/groups/:groupId/members/:memberId` | Admin, hoặc tự rời | `FOR UPDATE` |
+| POST | `/api/groups/:groupId/claims` `{targetMemberId}` | thành viên | `FOR SHARE` |
+| GET | `/api/groups/:groupId/claims?status=` | Admin: tất cả · thường: của mình | — |
+| POST | `/api/groups/:groupId/claims/:claimId/approve` | Admin | `FOR SHARE` + UPDATE nguyên tử |
+| POST | `/api/groups/:groupId/claims/:claimId/reject` | Admin | `FOR SHARE` |
+
+Lỗi trả dạng `{ "error": { "code", "message" } }`. Mã mời (`invite`) chỉ hiện trong chi tiết nhóm cho Admin; link mời do frontend ghép: `${origin}/join/<code>`.
+
+## API Bước 3 — Hóa đơn & Upload ảnh
+
+| Method | Đường dẫn | Ghi chú |
+|---|---|---|
+| GET | `/api/groups/:groupId/expenses?limit=&cursor=` | phân trang keyset, trả `nextCursor` |
+| POST | `/api/groups/:groupId/expenses` | `FOR SHARE`; kiểm tra + khóa 100% `member_id` |
+| GET | `/api/groups/:groupId/expenses/:expenseId` | có cờ `locked` (hóa đơn chứa thành viên đã ẩn) |
+| PUT | `/api/groups/:groupId/expenses/:expenseId` | body có `version`; sai version => 409 `VERSION_CONFLICT` |
+| DELETE | `/api/groups/:groupId/expenses/:expenseId?version=N` | xóa mềm theo version |
+| POST | `/api/groups/:groupId/receipts` | multipart, trường `file`, tối đa 3 MB, JPEG/PNG/WebP; trả `{ url }` |
+
+Payload hóa đơn (`splitType` = `EQUAL` | `SHARE` | `EXACT`):
+```jsonc
+{ "title": "Ăn tối", "totalAmount": 300000, "paidByMemberId": "<uuid>", "receiptImageUrl": null,
+  "splitType": "SHARE", "splits": [ { "memberId": "<uuid>", "weight": 2 } ] }   // EQUAL: {memberId}  ·  EXACT: {memberId, amount}
+```
+Luồng ảnh: client nén (200–500 KB) -> `POST .../receipts` -> nhận `url` -> gắn vào `receiptImageUrl` khi tạo/sửa hóa đơn.
+Cần thêm 3 biến `CLOUDINARY_*` vào `.env` (xem `.env.example`). `npm run test:coverage` bắt buộc phủ 100% thư mục `src/domain`.
+
+## API Bước 4 — Sổ cái & tối ưu giao dịch
+
+`GET /api/groups/:groupId/balances` (thành viên) → `{ algorithm: "DP" | "GREEDY", members: [{ memberId, displayName, isActive, isVirtual, isMe, net, effectiveNet }], suggestedTransfers: [{ from, to, amount }] }`
+
+- Không có cột số dư trong DB: luôn tính khi đọc, trong transaction `REPEATABLE READ` (snapshot nhất quán).
+- `net` = trả − chịu + settlement **CONFIRMED**; `effective_net` = `net` + settlement **PENDING/DISPUTED** (không tính `AWAITING_PROOF`). Luôn assert Σ = 0.
+- Gợi ý chuyển tiền tính trên `effective_net`: `n <= DP_THRESHOLD` (mặc định 18, biến môi trường) dùng Bitmask DP O(n·2^n), lớn hơn dùng Greedy O(n log n).
+- Case phản chứng `+5,+4,-4,-3,-2`: Greedy 4 lệnh, DP 3 lệnh (xem `src/domain/settleOptimizer.test.ts`).

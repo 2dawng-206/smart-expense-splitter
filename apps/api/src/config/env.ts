@@ -16,6 +16,11 @@ const envSchema = z
     GOOGLE_CLIENT_SECRET: z.string().min(1),
     ACCESS_TOKEN_SECRET: z.string().min(32, 'Cần >= 32 ký tự'),
     REFRESH_TOKEN_SECRET: z.string().min(32, 'Cần >= 32 ký tự'),
+    CLOUDINARY_CLOUD_NAME: z.string().min(1),
+    CLOUDINARY_API_KEY: z.string().min(1),
+    CLOUDINARY_API_SECRET: z.string().min(1),
+    // Ngưỡng dùng Bitmask DP (n <= ngưỡng) thay vì Greedy. Hạ xuống 15 nếu CPU Render chậm.
+    DP_THRESHOLD: z.coerce.number().int().min(1).max(20).default(18),
     // Số proxy đứng trước app (Vercel -> Render = 2). Chỉnh qua env sau khi test thật.
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(2),
   })
