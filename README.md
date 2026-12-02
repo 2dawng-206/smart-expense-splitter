@@ -89,3 +89,18 @@ Cần thêm 3 biến `CLOUDINARY_*` vào `.env` (xem `.env.example`). `npm run t
 - `net` = trả − chịu + settlement **CONFIRMED**; `effective_net` = `net` + settlement **PENDING/DISPUTED** (không tính `AWAITING_PROOF`). Luôn assert Σ = 0.
 - Gợi ý chuyển tiền tính trên `effective_net`: `n <= DP_THRESHOLD` (mặc định 18, biến môi trường) dùng Bitmask DP O(n·2^n), lớn hơn dùng Greedy O(n log n).
 - Case phản chứng `+5,+4,-4,-3,-2`: Greedy 4 lệnh, DP 3 lệnh (xem `src/domain/settleOptimizer.test.ts`).
+
+## API Bước 5 — Thanh toán & VietQR (state machine `settlements`)
+
+| Method | Đường dẫn | Ai | Ghi chú |
+|---|---|---|---|
+| GET | `/api/groups/:groupId/settlements?scope=active\|history` | thành viên | bản nháp chỉ hiện cho người trả & chưa quá 24h; `actions` = hành động được phép |
+| POST | `/api/groups/:groupId/settlements` `{payerMemberId, receiverMemberId, amount, method}` | người trả (Admin tạo hộ người trả ảo) | `QR`: upsert nguyên tử bản nháp; `CASH`: tạo thẳng `PENDING` |
+| POST | `.../settlements/:id/submit` `{proofImageUrl}` | người trả | `AWAITING_PROOF → PENDING` (ảnh tải qua `/receipts`) |
+| POST | `.../settlements/:id/cancel` | người trả / Admin | xem bảng quyền trong `settlementMachine.ts` |
+| POST | `.../settlements/:id/confirm` | người nhận (Admin hộ nếu người nhận ảo) | `PENDING/DISPUTED → CONFIRMED` |
+| POST | `.../settlements/:id/dispute` `{reason}` | người nhận | `PENDING → DISPUTED` |
+| POST | `.../settlements/:id/reject` `{reason}` | người nhận | `PENDING/DISPUTED → REJECTED` |
+| PUT | `/api/users/me/bank` `{bankCode, bankAccountNumber}` | chính mình | để người khác tạo được VietQR trả cho bạn |
+
+`GET /balances` giờ có thêm `canReceiveQr` cho từng thành viên. Chạy frontend: `npm run dev:web` (Vite proxy `/api` → `localhost:4000`), build: `npm run build:web`.

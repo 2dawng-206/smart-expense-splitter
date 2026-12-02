@@ -10,6 +10,15 @@ import {
   renameGroup,
   reopenGroup,
 } from '../controllers/group.controller';
+import {
+  cancelSettlement,
+  confirmSettlement,
+  createSettlement,
+  disputeSettlement,
+  listSettlements,
+  rejectSettlement,
+  submitProof,
+} from '../controllers/settlement.controller';
 import { getBalances } from '../controllers/ledger.controller';
 import { createExpense, deleteExpense, getExpense, listExpenses, updateExpense } from '../controllers/expense.controller';
 import { uploadReceipt } from '../controllers/upload.controller';
@@ -53,3 +62,12 @@ groupRouter.post('/:groupId/receipts', requireGroupMember, uploadLimiter, receip
 
 // Sổ cái: số dư (net / effective_net) + gợi ý chuyển tiền tối ưu, luôn tính khi đọc
 groupRouter.get('/:groupId/balances', getBalances);
+
+// Thanh toán (state machine 6 trạng thái). Ảnh chứng từ tải lên qua POST /:groupId/receipts rồi gửi URL vào /submit
+groupRouter.get('/:groupId/settlements', listSettlements);
+groupRouter.post('/:groupId/settlements', createSettlement);
+groupRouter.post('/:groupId/settlements/:settlementId/submit', submitProof);
+groupRouter.post('/:groupId/settlements/:settlementId/cancel', cancelSettlement);
+groupRouter.post('/:groupId/settlements/:settlementId/confirm', confirmSettlement);
+groupRouter.post('/:groupId/settlements/:settlementId/dispute', disputeSettlement);
+groupRouter.post('/:groupId/settlements/:settlementId/reject', rejectSettlement);

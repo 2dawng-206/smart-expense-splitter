@@ -7,6 +7,8 @@ export interface LedgerMember {
   displayName: string;
   isActive: boolean;
   userId: string | null;
+  /** Người này (thành viên thật) đã điền đủ thông tin ngân hàng => nhận được VietQR */
+  hasBankInfo: boolean;
 }
 
 export interface LedgerInputs {
@@ -24,10 +26,17 @@ export const ledgerRepository = {
    * Gọi trong transaction REPEATABLE READ để 3 truy vấn nhìn cùng một snapshot.
    */
   async loadInputs(db: Db, groupId: string): Promise<LedgerInputs> {
-    const members = await db.groupMember.findMany({
+    const memberRows = await db.groupMember.findMany({
       where: { groupId },
-      select: { id: true, displayName: true, isActive: true, userId: true },
+      select: { id: true, displayName: true, isActive: true, userId: true, user: { select: { bankCode: true, bankAccountNumber: true } } },
     });
+    const members: LedgerMember[] = memberRows.map((m) => ({
+      id: m.id,
+      displayName: m.displayName,
+      isActive: m.isActive,
+      userId: m.userId,
+      hasBankInfo: Boolean(m.user?.bankCode && m.user.bankAccountNumber),
+    }));
 
     const expenses = await db.expense.findMany({
       where: { groupId, deletedAt: null },

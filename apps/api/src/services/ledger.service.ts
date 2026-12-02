@@ -47,6 +47,7 @@ export const ledgerService = {
             isActive: m.isActive,
             isVirtual: m.userId === null,
             isMe: b.memberId === me.id,
+            canReceiveQr: m.userId !== null && m.hasBankInfo,
             net: b.net,
             effectiveNet: b.effectiveNet,
           };

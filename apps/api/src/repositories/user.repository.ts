@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import type { Db } from '../lib/db';
 
 // Chỉ select các cột an toàn để trả ra ngoài — KHÔNG bao giờ gồm refreshTokenHash.
 const publicUserSelect = {
@@ -34,6 +35,16 @@ export const userRepository = {
       update: {},
       select: publicUserSelect,
     });
+  },
+
+  /** Thông tin nhận tiền của một user (null nếu chưa điền đủ). */
+  async findBank(db: Db, id: string): Promise<{ fullName: string; bankCode: string; bankAccountNumber: string } | null> {
+    const u = await db.user.findUnique({ where: { id }, select: { fullName: true, bankCode: true, bankAccountNumber: true } });
+    return u?.bankCode && u.bankAccountNumber ? { fullName: u.fullName, bankCode: u.bankCode, bankAccountNumber: u.bankAccountNumber } : null;
+  },
+
+  updateBank(id: string, data: { bankCode: string; bankAccountNumber: string }): Promise<PublicUser> {
+    return prisma.user.update({ where: { id }, data, select: publicUserSelect });
   },
 
   async setRefreshTokenHash(id: string, hash: string | null): Promise<void> {

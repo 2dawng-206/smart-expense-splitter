@@ -11,7 +11,7 @@ import { memberRepository as members } from '../repositories/member.repository';
 import { ledgerService } from './ledger.service';
 import { ADMIN_USER, G, member } from './testkit';
 
-const mem = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, displayName: name, isActive: true, userId: `u-${id}`, ...over });
+const mem = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, displayName: name, isActive: true, userId: `u-${id}`, hasBankInfo: false, ...over });
 const exp = (paidBy: string, total: number, splits: [string, number][]) => ({
   paidByMemberId: paidBy, totalAmount: total, splits: splits.map(([memberId, owedAmount]) => ({ memberId, owedAmount })),
 });
@@ -84,6 +84,16 @@ describe('ledgerService.getBalances', () => {
     expect(r.members.find((m) => m.memberId === 'H')).toMatchObject({ isActive: false, net: -30 });
     expect(r.members.find((m) => m.memberId === 'V')).toMatchObject({ isVirtual: true, isMe: false });
     expect(r.members.find((m) => m.memberId === 'A')).toMatchObject({ isMe: true, isVirtual: false });
+  });
+
+  it('canReceiveQr: chỉ thành viên thật đã điền ngân hàng', async () => {
+    vi.mocked(ledger.loadInputs).mockResolvedValue({
+      members: [mem('A', 'An', { hasBankInfo: true }), mem('B', 'Bình'), mem('V', 'Ảo', { userId: null, hasBankInfo: true })],
+      expenses: [],
+      settlements: [],
+    });
+    const r = await ledgerService.getBalances(G, ADMIN_USER);
+    expect(Object.fromEntries(r.members.map((m) => [m.memberId, m.canReceiveQr]))).toEqual({ A: true, B: false, V: false });
   });
 
   it('n > ngưỡng (env.DP_THRESHOLD = 18) => Greedy', async () => {

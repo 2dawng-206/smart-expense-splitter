@@ -6,7 +6,7 @@ const G = '11111111-1111-4111-8111-111111111111';
 
 function fakeDb(over: { expenses?: unknown[]; settlements?: unknown[] } = {}) {
   const db = {
-    groupMember: { findMany: vi.fn().mockResolvedValue([{ id: 'A', displayName: 'An', isActive: false, userId: null }]) },
+    groupMember: { findMany: vi.fn().mockResolvedValue([{ id: 'A', displayName: 'An', isActive: false, userId: null, user: null }, { id: 'B', displayName: 'B', isActive: true, userId: 'u', user: { bankCode: 'VCB', bankAccountNumber: '123456' } }]) },
     expense: { findMany: vi.fn().mockResolvedValue(over.expenses ?? []) },
     settlement: { findMany: vi.fn().mockResolvedValue(over.settlements ?? []) },
   };
@@ -19,7 +19,7 @@ describe('ledgerRepository.loadInputs', () => {
     const r = await ledgerRepository.loadInputs(client, G);
     expect(db.groupMember.findMany.mock.calls[0]![0].where).toEqual({ groupId: G }); // không lọc isActive
     expect(db.expense.findMany.mock.calls[0]![0].where).toEqual({ groupId: G, deletedAt: null });
-    expect(r.members).toHaveLength(1);
+    expect(r.members.map((m) => [m.id, m.hasBankInfo])).toEqual([['A', false], ['B', true]]);
   });
 
   it('chỉ lấy settlement CONFIRMED / PENDING / DISPUTED', async () => {

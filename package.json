@@ -1,10 +1,16 @@
 {
   "name": "smart-expense-splitter",
   "private": true,
-  "workspaces": ["apps/*"],
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
     "dev:api": "npm run dev -w api",
     "test:api": "npm run test -w api",
-    "typecheck:api": "npm run typecheck -w api"
+    "typecheck:api": "npm run typecheck -w api",
+    "dev:web": "npm run dev -w web",
+    "build:web": "npm run build -w web",
+    "test:web": "npm run test -w web",
+    "typecheck:web": "npm run typecheck -w web"
   }
 }
