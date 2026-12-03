@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  api:
+    name: API (typecheck, unit, integration trên Postgres thật, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Biến giả đủ để `prisma generate` / test đơn vị chạy; test tích hợp tự tạo database tạm
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ses_migrate
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/ses_migrate
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      INTEGRATION_ENGINE: default # chạy đúng engine Prisma như production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Prisma generate
+        run: npx prisma generate
+        working-directory: apps/api
+      - name: Audit phụ thuộc production (chỉ chặn mức critical)
+        run: npm audit --omit=dev --audit-level=critical
+      - name: Typecheck
+        run: npm run typecheck -w api
+      - name: Unit test (domain bắt buộc phủ 100%)
+        run: npm run test:coverage -w api
+      - name: Build
+        run: npm run build -w api
+      - name: Kiểm tra `prisma migrate deploy` áp dụng được lên DB trống
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE ses_migrate'
+          npx prisma migrate deploy
+        working-directory: apps/api
+      - name: Integration test (Postgres thật)
+        run: npm run test:integration -w api
+
+  web:
+    name: Web (typecheck, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -w web
+      - run: npm run test -w web
+      - run: npm run build -w web
+
+  scripts:
+    name: Scripts deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node --test scripts/*.test.mjs
+      # Chỉ cảnh báo (không làm hỏng CI): build trên Vercel mới chặn cứng khi còn placeholder
+      - run: node apps/web/scripts/check-vercel-config.mjs
+
+  schema-drift:
+    name: Schema ↔ migration không lệch (tham khảo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true # partial index / CHECK viết tay có thể hiện ra khác biệt; đọc log nếu đỏ
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: prisma migrate diff
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE ses_shadow'
+          npx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url postgresql://postgres:postgres@localhost:5432/ses_shadow \
+            --exit-code
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ses_shadow
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/ses_shadow

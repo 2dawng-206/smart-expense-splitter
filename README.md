@@ -118,3 +118,12 @@ Cần thêm 3 biến `CLOUDINARY_*` vào `.env` (xem `.env.example`). `npm run t
 
 Kiểm thử frontend: `npm run test:web` (86+ test: logic form, đối chiếu chia dư và Greedy với thuật toán của server, render từng tab, và tương tác thật bằng jsdom).
 Khi deploy lên Vercel, `vercel.json` đã có rewrite SPA nên link `/join/<mã>` mở trực tiếp được.
+
+## Bước 7 — Hardening, CI, deploy
+
+- **Integration test với PostgreSQL thật** (`apps/api/src/integration`, 101 test): mỗi file test tạo một database tạm, áp dụng đúng các file `migration.sql`, rồi chạy service/route NGUYÊN BẢN.
+  Gồm: ràng buộc DB (partial index, CHECK, BIGINT), khóa `FOR SHARE/UPDATE` và deadlock, nhóm/claim, hóa đơn (optimistic locking), state machine thanh toán, retry `reference_code` trên lỗi 23505 thật, sổ cái, và HTTP đầu-cuối. Nhiều test chạy race condition thật bằng truy vấn đồng thời.
+  Chạy local: `docker run -d -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16` rồi `npm run test:integration` (thêm `INTEGRATION_ENGINE=default` để dùng đúng engine Prisma như production, giống CI).
+- **GitHub Actions** (`.github/workflows/ci.yml`): `api` (typecheck, unit + coverage domain 100%, build, `prisma migrate deploy`, integration trên service Postgres 16), `web`, `scripts`, `schema-drift` (tham khảo).
+- **Deploy**: `render.yaml` (Blueprint), `docs/DEPLOY.md` (từng bước + smoke test + xử lý lỗi), `npm run set-api-url -- <URL Render>` điền `apps/web/vercel.json`; build Vercel tự thất bại nếu còn placeholder.
+- **Cứng hóa**: production bắt buộc `FRONTEND_URL` dạng https; chặn file không có chữ ký JPEG/PNG/WebP trước khi vào `file-type` (lỗ hổng GHSA-5v7r-6r5c-r473); `parseUniqueViolation` hiểu cả 2 dạng lỗi của Prisma (engine Rust và driver adapter).

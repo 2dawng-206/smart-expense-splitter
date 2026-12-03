@@ -1,0 +1,42 @@
+# Render Blueprint — tạo service API từ repo: Dashboard -> New -> Blueprint -> chọn repo này.
+# Build/Start chạy từ THƯ MỤC GỐC (npm workspaces), nên không cần cấu hình rootDir.
+services:
+  - type: web
+    name: ses-api            # => URL mặc định https://ses-api.onrender.com (đổi nếu tên đã có người dùng; sau đó dùng đúng URL Render hiển thị)
+    runtime: node
+    region: singapore        # gần Việt Nam nhất; nên chọn cùng vùng với database Neon
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/health
+    buildCommand: npm ci --include=dev && npm run build -w api
+    startCommand: npm run start -w api   # prisma migrate deploy (dùng DIRECT_URL) rồi node dist/server.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY_HOPS   # Vercel -> Render = 2 proxy; chỉnh sau khi kiểm tra (xem docs/DEPLOY.md)
+        value: "2"
+      - key: DP_THRESHOLD       # hạ xuống 15 nếu CPU free tier chậm
+        value: "18"
+      - key: ACCESS_TOKEN_SECRET
+        generateValue: true
+      - key: REFRESH_TOKEN_SECRET
+        generateValue: true
+      # Các biến dưới đây bạn tự điền trong Dashboard (không commit bí mật vào repo)
+      - key: DATABASE_URL       # Neon: Pooled connection string
+        sync: false
+      - key: DIRECT_URL         # Neon: Direct connection string (dùng cho migrate)
+        sync: false
+      - key: FRONTEND_URL       # https://<ten-project>.vercel.app  (KHÔNG có dấu / cuối)
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

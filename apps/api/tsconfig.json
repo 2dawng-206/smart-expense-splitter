@@ -14,5 +14,5 @@
     "types": ["node"]
   },
   "include": ["src/**/*"],
-  "exclude": ["src/**/*.test.ts", "src/services/testkit.ts"]
+  "exclude": ["src/**/*.test.ts", "src/services/testkit.ts", "src/integration/**"]
 }

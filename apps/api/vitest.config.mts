@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    exclude: ['src/integration/**', 'node_modules/**'], // test tích hợp cần Postgres thật: chạy bằng `npm run test:integration`
     coverage: {
       provider: 'v8',
       include: ['src/domain/**/*.ts'],

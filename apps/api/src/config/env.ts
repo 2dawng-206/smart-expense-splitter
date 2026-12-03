@@ -24,6 +24,11 @@ const envSchema = z
     // Số proxy đứng trước app (Vercel -> Render = 2). Chỉnh qua env sau khi test thật.
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(2),
   })
+  // Production: cookie `Secure` + Google OAuth bắt buộc HTTPS; FRONTEND_URL trỏ localhost là cấu hình sai
+  .refine((e) => e.NODE_ENV !== 'production' || /^https:\/\/(?!localhost|127\.|0\.0\.0\.0)/.test(e.FRONTEND_URL), {
+    message: 'Production yêu cầu FRONTEND_URL dạng https://<domain> (không phải localhost)',
+    path: ['FRONTEND_URL'],
+  })
   .refine((e) => e.ACCESS_TOKEN_SECRET !== e.REFRESH_TOKEN_SECRET, {
     message: 'ACCESS_TOKEN_SECRET và REFRESH_TOKEN_SECRET phải khác nhau',
     path: ['REFRESH_TOKEN_SECRET'],

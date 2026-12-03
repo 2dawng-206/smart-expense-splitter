@@ -11,6 +11,13 @@
     "dev:web": "npm run dev -w web",
     "build:web": "npm run build -w web",
     "test:web": "npm run test -w web",
-    "typecheck:web": "npm run typecheck -w web"
+    "typecheck:web": "npm run typecheck -w web",
+    "test:integration": "npm run test:integration -w api",
+    "set-api-url": "node scripts/set-api-url.mjs",
+    "check:deploy": "node apps/web/scripts/check-vercel-config.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.19.0"
   }
 }
